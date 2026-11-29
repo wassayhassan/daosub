@@ -1,1 +1,9 @@
+
 .venv/
+__pycache__/
+work/
+*.mkv
+*.mp4
+*.partial.json
+.env
+.DS_Store
