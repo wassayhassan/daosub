@@ -1,0 +1,7 @@
+opencv-python
+numpy
+pyobjc-framework-Vision; sys_platform == "darwin"
+yt-dlp
+openai
+# optional, cross-platform OCR fallback (--engine rapid):
+# rapidocr-onnxruntime

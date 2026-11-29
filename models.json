@@ -1,0 +1,63 @@
+{
+  "_readme": "Model profiles for subtrans.py; pick one with --model NAME or export SUBTRANS_MODEL=NAME. Put keys in the environment variable named by api_key_env, never in this file. min_interval = seconds between requests; batch = subtitle lines per request. extra_body is passed straight to the API.",
+  "gemini": {
+    "provider": "openai",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "api_key_env": "GEMINI_API_KEY",
+    "model": "gemini-3.8-flash",
+    "reasoning_effort": "low",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 80,
+    "parallel": 1,
+    "min_interval": 7,
+    "timeout": 300,
+    "key_help": "https://aistudio.google.com/apikey"
+  },
+  "qwen": {
+    "provider": "openai",
+    "base_url": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "key_help": "QwenCloud console: create an API key for the Singapore region",
+    "model": "qwen4-max",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300
+  },
+  "sophea": {
+    "provider": "openai",
+    "base_url": "https://platform.sophea.ai/api/v1",
+    "api_key_env": "SOPHEA_API_KEY",
+    "key_help": "https://platform.sophea.ai/console/api-keys",
+    "model": "qwen4-max:free",
+    "model_hint": "qwen",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 2,
+    "timeout": 300,
+    "reasoning_effort": "none"
+  },
+  "sophea-paid": {
+    "provider": "openai",
+    "base_url": "https://platform.sophea.ai/api/v1",
+    "api_key_env": "SOPHEA_API_KEY",
+    "key_help": "https://platform.sophea.ai/console/api-keys",
+    "model": "qwen4-max",
+    "model_hint": "qwen",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 2,
+    "timeout": 300,
+    "reasoning_effort": "none"
+  }
+}
