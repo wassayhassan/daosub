@@ -38,7 +38,12 @@ class LLM:
             sys.exit(f"set the {key_env} environment variable for model profile '{name}'\n"
                      f"  e.g.  export {key_env}=\"your-key\"" + (f"   (get a key: {profile['key_help']})" if profile.get("key_help") else ""))
         # max_retries=0: we do our own retrying below so we can print what happens.
-        self.client = OpenAI(base_url=profile.get("base_url"), api_key=key,
+        # ${NAME} in base_url is replaced by that environment variable (Alibaba's address contains your workspace ID).
+        base_url = os.path.expandvars(profile.get("base_url") or "")
+        if "${" in base_url or "$" in base_url:
+            sys.exit(f"base_url for '{name}' needs an environment variable that is not set: {profile.get('base_url')}\n"
+                     f"  e.g.  export ALIBABA_WORKSPACE_ID=\"your-workspace-id\"")
+        self.client = OpenAI(base_url=base_url or None, api_key=key,
                              timeout=profile.get("timeout", 600), max_retries=0)
         import threading
         self._lock, self._next = threading.Lock(), 0.0

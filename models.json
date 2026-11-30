@@ -16,10 +16,9 @@
   },
   "qwen": {
     "provider": "openai",
-    "base_url": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
     "api_key_env": "DASHSCOPE_API_KEY",
-    "key_help": "QwenCloud console: create an API key for the Singapore region",
     "model": "qwen4-max",
+    "model_hint": "qwen",
     "temperature": 0.3,
     "max_tokens": 8000,
     "extra_body": {
@@ -28,7 +27,9 @@
     "batch": 60,
     "parallel": 1,
     "min_interval": 1,
-    "timeout": 300
+    "timeout": 300,
+    "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID"
   },
   "sophea": {
     "provider": "openai",
@@ -59,5 +60,147 @@
     "min_interval": 2,
     "timeout": 300,
     "reasoning_effort": "none"
+  },
+  "oneai-kimi": {
+    "provider": "openai",
+    "base_url": "https://api.oneaiapikey.com/v1",
+    "api_key_env": "ONEAIAPIKEY_API_KEY",
+    "key_help": "https://oneaiapikey.com/console/sign-up (sign in with Google, copy the key from the console)",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 100,
+    "parallel": 1,
+    "min_interval": 2,
+    "timeout": 300,
+    "model": "moonshotai-kimi-k3.1-pro:free",
+    "model_hint": "kimi"
+  },
+  "oneai-deepseek": {
+    "provider": "openai",
+    "base_url": "https://api.oneaiapikey.com/v1",
+    "api_key_env": "ONEAIAPIKEY_API_KEY",
+    "key_help": "https://oneaiapikey.com/console/sign-up (sign in with Google, copy the key from the console)",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 100,
+    "parallel": 1,
+    "min_interval": 2,
+    "timeout": 300,
+    "model": "deepseek-deepseek-v4.1-flash:free",
+    "model_hint": "deepseek"
+  },
+  "oneai-glm": {
+    "provider": "openai",
+    "base_url": "https://api.oneaiapikey.com/v1",
+    "api_key_env": "ONEAIAPIKEY_API_KEY",
+    "key_help": "https://oneaiapikey.com/console/sign-up (sign in with Google, copy the key from the console)",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 100,
+    "parallel": 1,
+    "min_interval": 2,
+    "timeout": 300,
+    "model": "z-ai-glm-5.3:free",
+    "model_hint": "glm"
+  },
+  "vercel": {
+    "provider": "openai",
+    "base_url": "https://ai-gateway.vercel.sh/v1",
+    "api_key_env": "AI_GATEWAY_API_KEY",
+    "key_help": "Vercel dashboard > AI Gateway > API Keys",
+    "model": "alibaba/qwen4-max",
+    "model_hint": "qwen",
+    "reasoning_effort": "low",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300
+  },
+  "qwen-intl": {
+    "provider": "openai",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "model": "qwen4-max",
+    "model_hint": "qwen",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300,
+    "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys"
+  },
+  "qwen-27b": {
+    "provider": "openai",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "model_hint": "qwen3.8",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300,
+    "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
+    "model": "qwen3.8-27b"
+  },
+  "qwen-plus": {
+    "provider": "openai",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "model_hint": "qwen3.7",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300,
+    "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
+    "model": "qwen3.7-plus"
+  },
+  "qwen-flash": {
+    "provider": "openai",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "model_hint": "qwen3.7",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300,
+    "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
+    "model": "qwen3.7-flash"
+  },
+  "qwen-deepseek": {
+    "provider": "openai",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "model_hint": "deepseek",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300,
+    "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
+    "model": "deepseek-v4.1-flash"
   }
 }

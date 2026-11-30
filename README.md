@@ -156,40 +156,72 @@ allowance ends. Sophea's quickstart says there is no free plan or trial balance,
 Optional: `export SUBTRANS_MODEL=sophea` makes it the default so `--model` can be skipped.
 A `402` (no credit left) stops the program with progress saved; add credit and run the same command again.
 
-## Using Qwen4-Max through QwenCloud
+## Using One AI API Key (free models)
 
-A `qwen` profile is included in `models.json` (QwenCloud's OpenAI-compatible endpoint, model `qwen4-max`, thinking off).
+[oneaiapikey.com](https://oneaiapikey.com) is an independent gateway (not affiliated with the model makers) with an
+OpenAI-compatible API. Profiles included: `oneai-kimi` (Kimi K3.1 Pro), `oneai-deepseek` (DeepSeek V4.1 Flash) and
+`oneai-glm` (GLM 5.3), all free models (`:free` ids, $0 per token).
 
 ```bash
-# in the Terminal; the key is only read from the environment, never stored in a file
-export DASHSCOPE_API_KEY="paste-your-qwen-key-here"
-export SUBTRANS_MODEL=qwen          # optional: makes qwen the default so you can skip --model
+export ONEAIAPIKEY_API_KEY="paste-your-key-here"      # sign in with Google at oneaiapikey.com, copy the key from the console
+python subtrans.py models --model oneai-kimi    # list the model IDs your key can use
+python subtrans.py setup --model oneai-kimi
+python subtrans.py run "<youtube url or video file>" --model oneai-kimi
+```
 
-python subtrans.py setup --model qwen
+Free limits: **100 requests and 3,000,000 tokens per day** for the whole account, one request at a time per key.
+The request limit is the tight one: a long video needs hundreds of requests, so use larger batches (`batch` in
+`models.json`, `--chunk` on `context`/`glossary`) or let it run over several days (progress is saved, run the same
+command again after the daily reset at 00:00 UTC). Compare quality on a slice first with
+`python subtrans.py bakeoff --models oneai-kimi,oneai-deepseek,oneai-glm`.
+
+## Using Qwen4-Max through Vercel AI Gateway
+
+The `vercel` profile calls `alibaba/qwen4-max` through [Vercel AI Gateway](https://vercel.com/ai-gateway) (OpenAI-compatible,
+no markup on the provider price: $1.50 per 1M input tokens, $4.50 per 1M output tokens).
+
+```bash
+export AI_GATEWAY_API_KEY="paste-your-key-here"    # create it in the Vercel dashboard under AI Gateway > API Keys
+python subtrans.py models --model vercel            # check that alibaba/qwen4-max is in the list
+python subtrans.py setup --model vercel
+python subtrans.py run "<youtube url or video file>" --model vercel
+```
+
+The profile sets `reasoning_effort: low` to keep thinking tokens (billed as output) small. If the gateway rejects it, remove that
+line from the `vercel` entry in `models.json`; if you want no thinking at all, try `"none"`.
+
+## Using Qwen4-Max directly from Alibaba (Model Studio)
+
+Alibaba Cloud Model Studio serves `qwen4-max` through an OpenAI-compatible API. Two profiles are included:
+
+- `qwen`: the workspace address from the current docs, `https://<WorkspaceId>.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`
+- `qwen-intl`: the older shared address `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` (use it if your key doesn't work with the first)
+
+```bash
+export DASHSCOPE_API_KEY="paste-your-key-here"      # Model Studio console > API keys (Singapore region)
+export ALIBABA_WORKSPACE_ID="your-workspace-id"     # only for the `qwen` profile; shown in the console
+python subtrans.py models --model qwen              # check that qwen4-max is listed
 python subtrans.py run "<youtube url or video file>" --model qwen
 ```
 
-- The key must be created for the same region as `base_url` (the profile uses Singapore). If your provider gives a
-  different base URL or model id, edit the `qwen` entry in `models.json`.
-- When a free quota runs out, the program stops with progress saved. Run the same command again, or switch `--model`,
-  and it resumes where it stopped.
-- Keep `enable_thinking` off for subtitles: thinking tokens count as output and use up a free allowance quickly.
+- New accounts get a free quota in the Singapore region. Turn on **Free quota only** on the model's page so the service
+  stops when the quota is used up instead of billing you. Keys are region-specific.
+- Both profiles send `enable_thinking: false` so thinking tokens don't use up the quota. If the API says thinking can't be
+  turned off, remove `extra_body` from the profile.
+- When the quota runs out the program stops with progress saved; run the same command again after topping up or switch `--model`.
 
-### Will it handle a 10-hour video?
+### Several Alibaba models, one free quota each
 
-OCR runs locally, so only the glossary, series brief and translation steps use the API. Rough token budget:
+In Model Studio every model has its **own** free quota (1M tokens each for new accounts, until the date shown in the console).
+Profiles for the other models: `qwen-27b` (qwen3.8-27b), `qwen-plus` (qwen3.7-plus), `qwen-flash` (qwen3.7-flash) and
+`qwen-deepseek` (deepseek-v4.1-flash). They use the same key and address as `qwen`.
 
-```
-requests    = ceil(cues / batch)
-per request = fixed + (batch + 2*overlap) * t_in + batch * t_out
-total       = requests * per request   (+ glossary and brief passes)
-```
-
-Each request sends fixed instructions (prompt, matching glossary terms, brief), the batch plus `overlap` context lines on
-each side, and returns one line per cue; input and output tokens are billed. With ~12 cues/min, batch 60, overlap 8,
-fixed ~3,000, t_in ~15 and t_out ~25 tokens: about 7,200 cues, 120 requests, ~5,600 tokens each, so ~0.7M tokens for
-translation and ~0.9M with the glossary and brief passes. That is close to a 1M-token free allowance, so check your
-provider's quota. The numbers are estimates; the program saves progress, so it can finish across several runs.
+- Turn on **Stop-on-Exhaust** for a model in the console *before* using it; otherwise billing can switch to pay-as-you-go
+  once its free quota is gone.
+- When one model's quota runs out, rerun the same command with the next profile, e.g. `--model qwen-27b`. The `translate`
+  step starts from the lines the previous model already finished (it copies the latest `en.<model>.partial.json`), so only
+  the missing lines are sent. Use `--fresh` to translate everything again instead.
+- The series brief and glossary are shared by all models, so names stay consistent when you switch.
 
 ## Troubleshooting
 
