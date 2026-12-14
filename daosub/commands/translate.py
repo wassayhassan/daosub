@@ -9,7 +9,6 @@ from pathlib import Path
 from daosub.llm.errors import QuotaExhausted
 from daosub.llm.profiles import get_llm
 from daosub.subtitles.dedupe import merge_repeated_text
-from daosub.subtitles.dedupe import merge_repeated_text
 from daosub.subtitles.srt import ts, write_srt
 from daosub.translation.translator import translate_cues
 from daosub.utils.files import load_context, load_cues, load_glossary, save_json
