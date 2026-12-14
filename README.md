@@ -213,7 +213,7 @@ python subtrans.py run "<youtube url or video file>" --model qwen
 ### Several Alibaba models, one free quota each
 
 In Model Studio every model has its **own** free quota (1M tokens each for new accounts, until the date shown in the console).
-Profiles for the other models: `qwen-27b` (qwen3.8-27b), `qwen-35b` (qwen4-35b), `qwen-plus` (qwen3.7-plus), `qwen-flash` (qwen3.7-flash) and
+Profiles for the other models: `qwen-27b` (qwen3.8-27b), `qwen-35b` (qwen4-35b-a3b), `qwen-plus` (qwen3.7-plus), `qwen-flash` (qwen3.7-flash) and
 `qwen-deepseek` (deepseek-v4.1-flash). They use the same key and address as `qwen`.
 
 - Turn on **Stop-on-Exhaust** for a model in the console *before* using it; otherwise billing can switch to pay-as-you-go

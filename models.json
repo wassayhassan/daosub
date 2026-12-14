@@ -167,7 +167,7 @@
     "timeout": 300,
     "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
     "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
-    "model": "qwen4-35b"
+    "model": "qwen4-35b-a3b"
   },
   "qwen-plus": {
     "provider": "openai",
