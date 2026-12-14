@@ -49,6 +49,19 @@ class SplitLineRegressions(unittest.TestCase):
         self.assertTrue(same_line("你好吗", "你好马"))
         self.assertTrue(same_line("什么？", "什么?"))
 
+    def test_punctuation_only_difference_is_the_same_line(self):
+        self.assertTrue(same_line("什么？", "什么"))
+
+    def test_finished_short_cues_that_differ_by_a_character_are_not_glued(self):
+        for a, b in (("不可能", "不可以"), ("我不信", "我不服")):
+            cues = [{"id": 1, "start": 0.0, "end": 1.0, "zh": a}, {"id": 2, "start": 1.2, "end": 2.0, "zh": b}]
+            self.assertEqual(len(merge_neighbours(cues)), 2, (a, b))
+
+    def test_sustained_change_to_a_similar_short_line_makes_a_new_cue(self):
+        samples = [reading(0.0, "不可能"), reading(0.25, "不可能"), reading(0.5, "不可能"),
+                   reading(0.75, "不可以"), reading(1.0, "不可以"), reading(1.25, "不可以"), reading(1.5, "")]
+        self.assertEqual([c["zh"] for c in build_cues(samples, 0.25)], ["不可能", "不可以"])
+
     def test_different_short_lines_stay_different(self):
         self.assertFalse(same_line("好的", "走吧"))
         self.assertFalse(same_line("你好吗", "我走了"))

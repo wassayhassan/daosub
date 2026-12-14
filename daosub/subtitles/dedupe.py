@@ -1,6 +1,7 @@
 """Gluing back subtitles that were split but say the same thing.
 
-  merge_repeated_text()  join neighbouring cues whose English text is identical and that touch (or nearly touch)
+  merge_repeated_text()  join neighbouring cues whose English text is identical, whose Chinese differs slightly, and
+                         that touch (or nearly touch)
 
 Why this is needed: the OCR can read one on-screen line as two slightly different Chinese strings (a misread
 character, a flicker), so the cue builder starts a new cue. The translator then gives both the same English, and the
@@ -23,7 +24,9 @@ def merge_repeated_text(cues, texts, gap=0.5):
         if out:
             prev = out[-1]
             prev_text = (texts.get(prev["id"]) or "").strip()
-            if text and text == prev_text and c["start"] - prev["end"] <= gap:
+            # Identical Chinese as well means a character really said it twice: keep both. Only a split caused by the
+            # OCR reading the same line two slightly different ways (different Chinese, same English) is joined.
+            if text and text == prev_text and c["start"] - prev["end"] <= gap and c.get("zh") != prev.get("zh"):
                 prev["end"] = max(prev["end"], c["end"])
                 continue
         out.append(dict(c))

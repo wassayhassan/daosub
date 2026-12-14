@@ -6,6 +6,7 @@ A cue is a dict: {"id", "start", "end", "zh"}. Change this file to tune how read
 """
 
 import difflib
+import re
 from collections import Counter
 from daosub.constants import CJK
 
@@ -18,26 +19,41 @@ JOIN_GAP = 0.6    # seconds: neighbouring cues this close together may be glued 
 JOIN_SIM = 0.75   # similarity needed to glue them
 
 
+# Punctuation and spaces are ignored when comparing lines: "什么？" and "什么?" are the same line.
+_PUNCT = re.compile(r"[\s，。！？、；：,.!?;:…—\-~～“”\"'‘’（）()《》]")
+
+
+def _norm(s):
+    return _PUNCT.sub("", s)
+
+
 # OCR reads the same subtitle many times with small mistakes. This decides whether two readings show the SAME
 # subtitle (a similarity score from 0 to 1; at least 'sim' means same). Words both readings share, like a banner,
 # are ignored first so a shared banner can't make different lines look alike.
-def same_line(a, b, sim=0.75):
+def same_line(a, b, sim=0.75, fuzzy_short=True):
     """Do two OCR readings show the same subtitle? Text both share (an ad banner, a watermark) is set aside
     first: a long banner would otherwise make every line shown with it look 75% identical.
     Two things make it more forgiving, because OCR is rarely perfect:
       - a reading that is only PART of the other (fade-in / fade-out) counts as the same line;
-      - a very short line may differ by one character (a single wrong character is a big share of 3-6 characters)."""
+      - a very short line may differ by one character (a single wrong character is a big share of 3-6 characters).
+    fuzzy_short=False switches the second one off: short lines must then match exactly (ignoring punctuation) or be
+    a part of each other. Use that when comparing finished cues, where "不可能" and "不可以" must stay two lines."""
     if a == b:
         return True
-    ca, cb = a.replace(" ", ""), b.replace(" ", "")
+    ca, cb = _norm(a), _norm(b)
+    if ca and ca == cb:
+        return True
     shorter, longer = sorted((ca, cb), key=len)
     common = set(a.split()) & set(b.split())
     # Partial reading: "我娶了老李" is part of "我娶了老李的女儿". Not used when a banner is shared, because then a
     # banner-only reading would be "contained" in every line that is shown with it.
     if not common and len(shorter) >= MIN_PARTIAL and shorter in longer:
         return True
+    short_pair = len(shorter) >= MIN_PARTIAL and len(longer) <= SHORT_LINE
+    if short_pair and not fuzzy_short:
+        return False
     # Short lines only need SHORT_SIM (never more than the normal threshold).
-    needed = min(sim, SHORT_SIM) if len(shorter) >= MIN_PARTIAL and len(longer) <= SHORT_LINE else sim
+    needed = min(sim, SHORT_SIM) if short_pair else sim
     if difflib.SequenceMatcher(None, ca, cb).ratio() < needed:
         return False
     ra = "".join(t for t in a.split() if t not in common)
@@ -85,13 +101,18 @@ def build_cues(samples, dt, sim=0.75, min_votes=2):
     # Walk through all readings in time order.
     for k, s in enumerate(samples):
         text = s[1]
+        # A flicker changes back and forth ("什么？", "什么?", "什么？"); a real change to a different short line
+        # stays for several readings in a row. Then short lines must not be matched loosely, or "不可能" followed by
+        # "不可以" would become one cue. (A stable misreading that splits a cue is joined later if the English matches.)
+        fuzzy = not (k + 2 < len(samples) and samples[k + 1][1] == text and samples[k + 2][1] == text)
         if not text.strip():
             if cur and cont(s):
                 cur["until"] = until(s)
                 continue  # same picture as before, OCR just missed it: the line goes on
             close(onset(s))
-        elif cur and (text == cur["last"] or same_line(cur["last"], text, sim) or same_line(cur["ref"], text, sim)
-                      or same_line(best_reading(cur["votes"]), text, sim)):
+        elif cur and (text == cur["last"]
+                      or same_line(cur["last"], text, sim, fuzzy) or same_line(cur["ref"], text, sim, fuzzy)
+                      or same_line(best_reading(cur["votes"]), text, sim, fuzzy)):
             # Same line if it matches the previous reading (a fading line changes a little each time), the first
             # reading, or the reading that is winning the vote so far - not just the first one, which may be partial.
             cur["votes"][text] += 1
@@ -124,7 +145,7 @@ def merge_neighbours(cues, gap=JOIN_GAP, sim=JOIN_SIM):
     for c in cues:
         if out:
             m = out[-1]
-            if c["start"] - m["end"] <= gap and same_line(m["zh"], c["zh"], sim):
+            if c["start"] - m["end"] <= gap and same_line(m["zh"], c["zh"], sim, fuzzy_short=False):
                 m["end"] = c["end"]
                 if len(c["zh"]) > len(m["zh"]) and m["zh"].replace(" ", "") in c["zh"].replace(" ", ""):
                     m["zh"] = c["zh"]  # the second piece was the complete reading: keep it

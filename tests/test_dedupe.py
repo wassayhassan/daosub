@@ -4,8 +4,8 @@ import unittest
 from daosub.subtitles.dedupe import merge_repeated_text
 
 
-def cue(i, start, end):
-    return {"id": i, "start": start, "end": end, "zh": "x"}
+def cue(i, start, end, zh=None):
+    return {"id": i, "start": start, "end": end, "zh": zh or f"line{i}"}  # different Chinese by default (OCR variants)
 
 
 class MergeRepeatedText(unittest.TestCase):
@@ -28,6 +28,10 @@ class MergeRepeatedText(unittest.TestCase):
         out = merge_repeated_text(cues, {1: "A", 2: "A", 3: "A"})
         self.assertEqual([(c["start"], c["end"]) for c in out], [(0.0, 3.0)])
         self.assertEqual(cues[0]["end"], 1.0)
+
+    def test_same_chinese_said_twice_is_kept(self):
+        cues = [cue(1, 0.0, 1.0, "住手"), cue(2, 1.0, 2.0, "住手")]
+        self.assertEqual(len(merge_repeated_text(cues, {1: "Stop!", 2: "Stop!"})), 2)
 
     def test_gap_zero_turns_it_off(self):
         cues = [cue(1, 0.0, 1.0), cue(2, 1.0, 2.0)]
