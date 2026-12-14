@@ -152,6 +152,23 @@
     "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
     "model": "qwen3.8-27b"
   },
+  "qwen-35b": {
+    "provider": "openai",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "model_hint": "qwen4",
+    "temperature": 0.3,
+    "max_tokens": 8000,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "batch": 60,
+    "parallel": 1,
+    "min_interval": 1,
+    "timeout": 300,
+    "base_url": "https://${ALIBABA_WORKSPACE_ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "key_help": "Alibaba Cloud Model Studio console (Singapore region): API Keys, and your Workspace ID",
+    "model": "qwen4-35b"
+  },
   "qwen-plus": {
     "provider": "openai",
     "api_key_env": "DASHSCOPE_API_KEY",
