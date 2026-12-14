@@ -59,3 +59,27 @@ class Translate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestShiftGuards(unittest.TestCase):
+    def test_adjacent_duplicate_answers_are_rejected(self):
+        from daosub.translation.translator import suspicious_ids
+        g = [{"id": 1, "zh": "保养得井井有条"}, {"id": 2, "zh": "甲冑更是日日擦拭"}]
+        self.assertEqual(suspicious_ids(g, {1: "Kept in perfect order.", 2: "kept in perfect order"}), {1, 2})
+
+    def test_sentence_pushed_onto_short_fragment_is_rejected(self):
+        from daosub.translation.translator import suspicious_ids
+        g = [{"id": 1, "zh": "进军"}, {"id": 2, "zh": "出列"}]
+        long = "Today, let us show you the difference between the border army and our Imperial Guards."
+        self.assertEqual(suspicious_ids(g, {1: long, 2: "Step forward."}), {1})
+
+    def test_normal_answers_pass(self):
+        from daosub.translation.translator import suspicious_ids
+        g = [{"id": 1, "zh": "你们边军"}, {"id": 2, "zh": "不过是"}]
+        self.assertEqual(suspicious_ids(g, {1: "You border troops", 2: "are merely"}), set())
+
+    def test_ocr_variant_of_term_still_selects_glossary_entry(self):
+        from daosub.llm.prompts import select_glossary
+        gl = [{"zh": "吏部尚书", "en": "Minister of Personnel"}] + [{"zh": f"词{i}号", "en": "x"} for i in range(70)]
+        got = select_glossary(gl, "我父亲是更部尚书")
+        self.assertIn("吏部尚书", [g["zh"] for g in got])

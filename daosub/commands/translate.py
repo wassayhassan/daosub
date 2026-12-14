@@ -54,6 +54,14 @@ def cmd_translate(a):
     texts = {c["id"]: done.get(c["id"]) or "[untranslated] " + c["zh"] for c in cues}
     save_json(work / f"en.{a.model}.json", texts)
     write_srt(work / f"en.{a.model}.srt", cues, texts, lead=a.lead)
+    # The Chinese .srt is written by ocr/clean, the English one here. If cues.json was rebuilt in between, the two
+    # files no longer line up: write the cue list that was actually translated, and compare it with cues.zh.srt.
+    write_srt(work / f"cues.zh.translated.srt", cues, "zh", wrap=0)
+    zsrt = work / "cues.zh.srt"
+    if zsrt.exists() and zsrt.read_bytes() != (work / "cues.zh.translated.srt").read_bytes():
+        print("WARNING: cues.zh.srt differs from the cues that were just translated (cues.json was rebuilt after it "
+              "was written). Use cues.zh.translated.srt next to this English file; run `clean` again to refresh "
+              "cues.zh.srt.", file=sys.stderr)
     review = work / f"review.{a.model}.txt"
     if flagged:
         review.write_text("\n".join(f"{c['id']}  {ts(c['start'])}\n  zh: {c['zh']}\n  en: {texts[c['id']]}\n"

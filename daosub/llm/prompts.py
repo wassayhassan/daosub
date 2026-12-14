@@ -13,7 +13,8 @@ Rules:
 2. Keep each subtitle short and speakable (at most two lines of about 42 characters). Preserve tone and the speakers' relationship (senior/junior, master/disciple, enemy/ally) when choosing address terms and honorifics.
 3. The Chinese comes from OCR and may contain wrong characters. Use context to infer the intended text. If a line is too corrupted to translate with confidence, give your best guess and start that line with "[?] ".
 4. Lines under CONTEXT are for understanding only. Do not translate them.
-5. Output ONLY a JSON object mapping each cue id (as a string) to its English subtitle. No commentary, no code fences."""
+5. Each id is one on-screen fragment with its own timing. A sentence is often split across several consecutive ids. Translate ONLY the words in that id's own Chinese text; never move words or a whole sentence from one id to a neighbouring id, never merge ids, and never repeat a neighbour's translation. A fragment may be an incomplete phrase: translate it as an incomplete phrase.
+6. Output ONLY a JSON object mapping each cue id (as a string) to its English subtitle. No commentary, no code fences."""
 
 
 # Instructions for finding recurring names and cultivation terms (builds the glossary).
@@ -44,7 +45,17 @@ Only use what the notes support; do not invent. If KNOWN NAMES AND TERMS are giv
 def select_glossary(glossary, text, limit=60):
     """Small glossaries go in whole; otherwise only the terms that occur in this text. A shorter prompt is
     faster on a local model and keeps its attention on the terms that matter."""
-    return glossary if len(glossary) <= limit else [g for g in glossary if g["zh"] in text]
+    if len(glossary) <= limit:
+        return glossary
+
+    # OCR often garbles one character of a term (吏部尚书 -> 更部尚书). An exact match would miss it and the term
+    # would not be sent, so the model invents its own rendering. Terms of 3+ characters also match on any 3-character
+    # slice; shorter terms must match exactly.
+    def hit(z):
+        if z in text:
+            return True
+        return len(z) >= 3 and any(z[i:i + 3] in text for i in range(len(z) - 2))
+    return [g for g in glossary if hit(g["zh"])]
 
 
 # Turns glossary entries into text lines like '金丹 = Golden Core' to put into a prompt.

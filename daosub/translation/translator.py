@@ -6,6 +6,7 @@
 
 import hashlib
 import json
+from collections import Counter
 import re
 import sys
 from pathlib import Path
@@ -32,6 +33,25 @@ def mostly_chinese(v):
     return n >= 2 and n / max(1, len(re.sub(r"\s", "", v))) > 0.3
 
 
+# Guards against the model shifting text between neighbouring cues (a sentence split across cues ends up in the
+# first id). Returns the ids in `group` whose answer looks misplaced: identical or near-identical to the next
+# cue's answer, or far too long for the Chinese it belongs to.
+def suspicious_ids(group, answers):
+    bad = set()
+    for k, c in enumerate(group):
+        v = answers.get(c["id"])
+        if not v:
+            continue
+        n_zh = max(1, len(CJK.findall(c["zh"])))
+        if len(v.split()) > 2 + 1.6 * n_zh:  # many more words than the Chinese can carry
+            bad.add(c["id"])
+        if k + 1 < len(group):
+            w = answers.get(group[k + 1]["id"])
+            if w and v.strip(" .,!?").lower() == w.strip(" .,!?").lower() and c["zh"] != group[k + 1]["zh"]:
+                bad.update((c["id"], group[k + 1]["id"]))
+    return bad
+
+
 # Translates the cues in batches, with a few lines of context on each side. Returns ({id: english}, {ids the model
 # guessed}, [ids still missing]).
 # Progress is saved after every batch, so a stop or crash loses almost nothing. If the model skips a line, it is
@@ -53,7 +73,8 @@ def translate_cues(llm, cues, glossary, context, batch=40, overlap=8, start=0, e
             saved = json.loads(Path(checkpoint).read_text(encoding="utf-8"))
             if saved.get("key") == key:
                 by_zh, fl = saved["by_zh"], set(saved.get("flagged_zh", []))
-                done = {c["id"]: by_zh[c["zh"]] for c in cues if c["zh"] in by_zh}
+                dup = {z for z, n in Counter(c["zh"] for c in cues).items() if n > 1}  # same text, different context
+                done = {c["id"]: by_zh[c["zh"]] for c in cues if c["zh"] in by_zh and c["zh"] not in dup}
                 flagged = {c["id"] for c in cues if c["id"] in done and c["zh"] in fl}
                 if done and not quiet:
                     print(f"  resuming: {len(done)} of {len(cues)} lines already translated", file=sys.stderr)
@@ -70,7 +91,8 @@ def translate_cues(llm, cues, glossary, context, batch=40, overlap=8, start=0, e
         if checkpoint:
             with lock:
                 zh = {c["id"]: c["zh"] for c in cues}
-                save_json(checkpoint, {"key": key, "by_zh": {zh[k]: v for k, v in list(done.items())},
+                n = Counter(zh.values())
+                save_json(checkpoint, {"key": key, "by_zh": {zh[k]: v for k, v in list(done.items()) if n[zh[k]] == 1},
                                        "flagged_zh": [zh[k] for k in list(flagged)]}, indent=None)
 
     # Ask the model to translate one group of cues and keep the valid answers.
@@ -78,6 +100,7 @@ def translate_cues(llm, cues, glossary, context, batch=40, overlap=8, start=0, e
         i0, i1 = pos[group[0]["id"]], pos[group[-1]["id"]]
         before, after = cues[max(0, i0 - overlap):i0], cues[i1 + 1:i1 + 1 + overlap]
         data = parse_json(llm.complete(SYSTEM_TL, build_user(group, before, after, glossary, context, done)))
+        answers, flags = {}, set()
         for c in group:
             v = data.get(str(c["id"]))
             if not isinstance(v, str):
@@ -85,9 +108,16 @@ def translate_cues(llm, cues, glossary, context, batch=40, overlap=8, start=0, e
             flag = bool(FLAG.match(v))
             v = FLAG.sub("", v).strip()
             if v and not mostly_chinese(v):  # copying the Chinese back is not a translation
-                done[c["id"]] = v
+                answers[c["id"]] = v
                 if flag:
-                    flagged.add(c["id"])
+                    flags.add(c["id"])
+        # Answers that look shifted onto the wrong cue are not kept: they stay "missing" and the retry ladder
+        # (smaller groups, down to single lines) translates them again, where a shift cannot happen.
+        bad = suspicious_ids(group, answers) if len(group) > 1 else set()
+        for i in bad:
+            answers.pop(i, None)
+        done.update(answers)
+        flagged.update(flags & set(answers))
 
     # Go through the batches in order.
     def run_batches(starts):
