@@ -9,23 +9,47 @@ import difflib
 from collections import Counter
 from daosub.constants import CJK
 
+# ---- Settings you can tune (all about deciding "is this still the same subtitle?") ----
+MIN_PARTIAL = 3   # a reading of at least this many characters that sits INSIDE a longer reading is the same line
+                  # (OCR often reads only part of a line while it fades in or out)
+SHORT_LINE = 6    # lines up to this many characters long are "short": one wrong character is a big share of them...
+SHORT_SIM = 0.6   # ...so they only need this much similarity instead of the normal 'sim' (0.75)
+JOIN_GAP = 0.6    # seconds: neighbouring cues this close together may be glued back into one
+JOIN_SIM = 0.75   # similarity needed to glue them
+
 
 # OCR reads the same subtitle many times with small mistakes. This decides whether two readings show the SAME
 # subtitle (a similarity score from 0 to 1; at least 'sim' means same). Words both readings share, like a banner,
 # are ignored first so a shared banner can't make different lines look alike.
 def same_line(a, b, sim=0.75):
     """Do two OCR readings show the same subtitle? Text both share (an ad banner, a watermark) is set aside
-    first: a long banner would otherwise make every line shown with it look 75% identical."""
+    first: a long banner would otherwise make every line shown with it look 75% identical.
+    Two things make it more forgiving, because OCR is rarely perfect:
+      - a reading that is only PART of the other (fade-in / fade-out) counts as the same line;
+      - a very short line may differ by one character (a single wrong character is a big share of 3-6 characters)."""
     if a == b:
         return True
-    if difflib.SequenceMatcher(None, a.replace(" ", ""), b.replace(" ", "")).ratio() < sim:
-        return False
+    ca, cb = a.replace(" ", ""), b.replace(" ", "")
+    shorter, longer = sorted((ca, cb), key=len)
     common = set(a.split()) & set(b.split())
+    # Partial reading: "我娶了老李" is part of "我娶了老李的女儿". Not used when a banner is shared, because then a
+    # banner-only reading would be "contained" in every line that is shown with it.
+    if not common and len(shorter) >= MIN_PARTIAL and shorter in longer:
+        return True
+    # Short lines only need SHORT_SIM (never more than the normal threshold).
+    needed = min(sim, SHORT_SIM) if len(shorter) >= MIN_PARTIAL and len(longer) <= SHORT_LINE else sim
+    if difflib.SequenceMatcher(None, ca, cb).ratio() < needed:
+        return False
     ra = "".join(t for t in a.split() if t not in common)
     rb = "".join(t for t in b.split() if t not in common)
     if not ra or not rb:  # one side has nothing besides the shared part
         return len(CJK.findall(ra + rb)) <= 1
     return difflib.SequenceMatcher(None, ra, rb).ratio() >= 0.5
+
+
+# The reading seen most often (ties go to the longer one, because a partial reading is shorter).
+def best_reading(votes):
+    return max(votes.items(), key=lambda kv: (kv[1], len(kv[0])))[0]
 
 
 # Turns the raw stream of OCR readings (one every 0.25 s) into 'cues': one entry per subtitle with start time, end
@@ -44,7 +68,7 @@ def build_cues(samples, dt, sim=0.75, min_votes=2):
     def close(end):
         nonlocal cur
         if cur and cur["n"] >= min_votes:  # a "line" seen only once is usually an OCR flicker
-            best = max(cur["votes"].items(), key=lambda kv: (kv[1], len(kv[0])))[0]
+            best = best_reading(cur["votes"])
             end = min(end, cur["until"]) if cur["until"] is not None else end
             cues.append({"start": round(cur["start"], 3), "end": round(end, 3), "zh": best.strip()})
         cur = None
@@ -66,7 +90,10 @@ def build_cues(samples, dt, sim=0.75, min_votes=2):
                 cur["until"] = until(s)
                 continue  # same picture as before, OCR just missed it: the line goes on
             close(onset(s))
-        elif cur and (text == cur["last"] or same_line(cur["ref"], text, sim)):
+        elif cur and (text == cur["last"] or same_line(cur["last"], text, sim) or same_line(cur["ref"], text, sim)
+                      or same_line(best_reading(cur["votes"]), text, sim)):
+            # Same line if it matches the previous reading (a fading line changes a little each time), the first
+            # reading, or the reading that is winning the vote so far - not just the first one, which may be partial.
             cur["votes"][text] += 1
             cur["n"] += 1
             cur["last"] = text
@@ -89,16 +116,18 @@ def build_cues(samples, dt, sim=0.75, min_votes=2):
 
 # After ads are removed, one line can end up split in two. This glues together neighbours that are almost
 # identical and close in time.
-def merge_neighbours(cues, gap=0.6, sim=0.85):
-    """After ads are removed, a line that was split by a changing banner shows up as near-identical neighbours:
-    join them again. Renumbers the ids."""
+def merge_neighbours(cues, gap=JOIN_GAP, sim=JOIN_SIM):
+    """One on-screen line can still end up as two or more cues (a changing banner, an OCR flicker that closed the cue).
+    Neighbouring cues that are at most `gap` seconds apart and show the same line (same_line) are joined again.
+    Renumbers the ids."""
     out = []
     for c in cues:
         if out:
             m = out[-1]
-            if c["start"] - m["end"] <= gap and \
-                    difflib.SequenceMatcher(None, m["zh"].replace(" ", ""), c["zh"].replace(" ", "")).ratio() >= sim:
+            if c["start"] - m["end"] <= gap and same_line(m["zh"], c["zh"], sim):
                 m["end"] = c["end"]
+                if len(c["zh"]) > len(m["zh"]) and m["zh"].replace(" ", "") in c["zh"].replace(" ", ""):
+                    m["zh"] = c["zh"]  # the second piece was the complete reading: keep it
                 continue
         out.append(dict(c))
     for i, c in enumerate(out):

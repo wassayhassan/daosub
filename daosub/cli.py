@@ -138,6 +138,9 @@ def main(argv=None):
     p.add_argument("--batch", type=int, default=None, help="cues per request (default: the profile's \"batch\", else 40)")
     p.add_argument("--overlap", type=int, default=8, help="context lines shown before/after each batch")
     p.add_argument("--fresh", action="store_true", help="ignore saved progress and translate everything again")
+    p.add_argument("--merge-gap", type=float, default=0.5,
+                   help="join neighbouring cues with identical English if the pause between them is at most this many "
+                        "seconds (0 = off, default 0.5)")
     p.add_argument("--lead", type=float, default=0.0,
                    help="shift subtitles this many seconds earlier (timing is already frame-exact; default 0)")
     p.set_defaults(fn=cmd_translate)

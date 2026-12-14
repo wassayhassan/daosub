@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 from daosub.llm.errors import QuotaExhausted
 from daosub.llm.profiles import get_llm
+from daosub.subtitles.dedupe import merge_repeated_text
+from daosub.subtitles.dedupe import merge_repeated_text
 from daosub.subtitles.srt import ts, write_srt
 from daosub.translation.translator import translate_cues
 from daosub.utils.files import load_context, load_cues, load_glossary, save_json
@@ -53,15 +55,13 @@ def cmd_translate(a):
     # The final text for each cue: the translation, or '[untranslated] <Chinese>' if we never got one.
     texts = {c["id"]: done.get(c["id"]) or "[untranslated] " + c["zh"] for c in cues}
     save_json(work / f"en.{a.model}.json", texts)
-    write_srt(work / f"en.{a.model}.srt", cues, texts, lead=a.lead)
-    # The Chinese .srt is written by ocr/clean, the English one here. If cues.json was rebuilt in between, the two
-    # files no longer line up: write the cue list that was actually translated, and compare it with cues.zh.srt.
-    write_srt(work / f"cues.zh.translated.srt", cues, "zh", wrap=0)
-    zsrt = work / "cues.zh.srt"
-    if zsrt.exists() and zsrt.read_bytes() != (work / "cues.zh.translated.srt").read_bytes():
-        print("WARNING: cues.zh.srt differs from the cues that were just translated (cues.json was rebuilt after it "
-              "was written). Use cues.zh.translated.srt next to this English file; run `clean` again to refresh "
-              "cues.zh.srt.", file=sys.stderr)
+    # One on-screen line that the OCR split into two cues would show up twice in a row: join those again.
+    shown = merge_repeated_text(cues, texts, gap=getattr(a, "merge_gap", 0.5))
+    if len(shown) < len(cues):
+        print(f"joined {len(cues) - len(shown)} neighbouring cues that had identical English text", file=sys.stderr)
+    write_srt(work / f"en.{a.model}.srt", shown, texts, lead=a.lead)
+    # Chinese cues exactly as shown in the English file, so the two .srt files line up cue for cue.
+    write_srt(work / "cues.zh.translated.srt", shown, "zh", wrap=0)
     review = work / f"review.{a.model}.txt"
     if flagged:
         review.write_text("\n".join(f"{c['id']}  {ts(c['start'])}\n  zh: {c['zh']}\n  en: {texts[c['id']]}\n"

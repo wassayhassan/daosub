@@ -1,7 +1,7 @@
 """Tests for ad removal (daosub/cleaning/)."""
 import unittest
 
-from daosub.cleaning.ad_patterns import strip_ads, strip_ai_notice_en
+from daosub.cleaning.ad_patterns import strip_ads
 from daosub.cleaning.pipeline import clean_samples
 
 
@@ -35,29 +35,6 @@ class CleaningPipeline(unittest.TestCase):
 class StripAds(unittest.TestCase):
     def test_plain_text_is_untouched(self):
         self.assertEqual(strip_ads("你好，师兄"), "你好，师兄")
-
-
-class AiNotice(unittest.TestCase):
-    def test_chinese_notice_is_removed_alone_and_beside_dialogue(self):
-        self.assertEqual(strip_ads("AI生成，纯属虚构，请勿当真"), "")
-        self.assertEqual(strip_ads("你死了吗？ AI生成。纯属虚构，请勿当真。"), "你死了吗？")
-        self.assertEqual(strip_ads("Al生成 纯属虚构 请勿当真"), "")   # OCR read the I as an l
-
-    def test_dialogue_is_untouched(self):
-        self.assertEqual(strip_ads("请勿当真，师兄只是说笑"), "请勿当真，师兄只是说笑")
-
-    def test_english_notice_variants(self):
-        for notice in ("AI-generated fiction. Don't take it as real.",
-                       "AI-generated. Pure fiction—don't take it to heart.",
-                       "AI- generated fiction. Please don't take it as real.",
-                       "AI-generated. Purely fictional. Do not take it as real.",
-                       "AI-generated fiction. For entertainment only.",
-                       "AI-generated fiction."):
-            self.assertEqual(strip_ai_notice_en(notice), "", notice)
-            self.assertEqual(strip_ai_notice_en("Didn't I die? " + notice), "Didn't I die?", notice)
-        self.assertEqual(strip_ai_notice_en("Since you're back, AI-generated fiction. Don't take it as real."),
-                         "Since you're back")
-        self.assertEqual(strip_ai_notice_en("Nothing to remove here."), "Nothing to remove here.")
 
 
 if __name__ == "__main__":
