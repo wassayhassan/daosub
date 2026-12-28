@@ -23,22 +23,26 @@ def cmd_run(a):
     """End to end: get the video, OCR (once), clean, context, glossary, translate, optionally mux."""
     from daosub.cli import main  # imported here, not at the top of the file, to avoid a circular import
     src = a.source
+    explicit_work = getattr(a, "work", None)
     # The input can be a web link (downloaded first) or a file on your Mac.
     if re.match(r"^https?://", src):  # YouTube, or anything else yt-dlp supports
         import yt_dlp
         with yt_dlp.YoutubeDL(ydl_opts(a, quiet=True)) as ydl:
             info = ydl.extract_info(src, download=False)
-        work = Path(a.work_root) / info["id"]
+        work = Path(explicit_work) if explicit_work else (Path(a.work_root) / info["id"])
         write_meta(work, info)
         print(f"== {info.get('title', info['id'])}\n   work dir: {work}")
         main(["download", src, "--work", str(work), "--max-height", str(a.max_height)]
              + (["--cookies-from-browser", a.cookies_from_browser] if a.cookies_from_browser else []))
-    else:  # local video file: work dir named after the file, video linked rather than copied
+    else:  # local video file: work dir named after the file (unless --work is given), video linked rather than copied
         path = Path(src.replace("file://", "", 1)).expanduser().resolve()
         if not path.is_file():
             sys.exit(f"'{src}' is not a URL and no such file exists")
-        slug = re.sub(r"[^\w\-]+", "_", path.stem)[:40].strip("_") or "video"
-        work = Path(a.work_root) / f"{slug}-{hashlib.md5(str(path).encode()).hexdigest()[:6]}"
+        if explicit_work:
+            work = Path(explicit_work)
+        else:
+            slug = re.sub(r"[^\w\-]+", "_", path.stem)[:40].strip("_") or "video"
+            work = Path(a.work_root) / f"{slug}-{hashlib.md5(str(path).encode()).hexdigest()[:6]}"
         work.mkdir(parents=True, exist_ok=True)
         if not find_video(work):
             ext = path.suffix.lower()

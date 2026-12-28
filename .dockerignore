@@ -1,0 +1,11 @@
+.git
+.venv
+__pycache__
+*.pyc
+work
+*.mp4
+*.mkv
+.DS_Store
+web/node_modules
+web/.next
+.env

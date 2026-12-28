@@ -13,7 +13,17 @@ daosub/                  the program
   commands/              ONE FILE PER COMMAND; they only call the feature modules below
     run.py, run_support.py   everything for one video, in order (+ its helpers)
     ocr.py  clean.py  context.py  glossary.py  translate.py  bakeoff.py
-    mux.py  download.py  preview.py  models.py  setup.py
+    mux.py  download.py  preview.py  models.py  setup.py  web.py
+  web/                   FastAPI backend for the web UI
+    app.py                 FastAPI app factory + CORS
+    config.py              work root, models path, OCR engine detection, BYOK key extraction
+    jobs.py                async subprocess runner + live SSE log streaming + cancellation
+    projects.py            work folder discovery, settings persistence, status summaries
+    preview.py             frame extraction, live OCR preview, HTTP Range video streaming
+    routes.py              REST & SSE endpoints under /api/*
+web/                     Next.js (App Router, TypeScript, Tailwind) web studio frontend
+  src/app/api/[...path]/ runtime streaming proxy to FastAPI backend (BACKEND_URL)
+  src/components/        PipelineTab, CropPreviewTab, ContextTab, GlossaryTab, SubtitlesTab, BakeoffTab, SettingsView, JobConsole, NewProjectModal
   ocr/                   reading subtitles from the picture
     engines.py             OCR engines (Apple Vision, RapidOCR)
     video_reader.py        frames out of a video file (ffmpeg / OpenCV)

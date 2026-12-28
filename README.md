@@ -48,6 +48,40 @@ Check everything (tools, key, and a small translation smoke test):
 python subtrans.py setup
 ```
 
+## Web Studio (Next.js + FastAPI)
+
+`daosub` includes a full web interface for managing projects visually — end-to-end 6-step pipeline control with live
+streaming logs, draggable subtitle crop preview with live OCR testing, in-browser glossary & series brief editors,
+side-by-side subtitle review with synced video playback, model bakeoff comparison, and API key / profile management.
+
+### Run locally on Mac (Apple Vision OCR + local files)
+
+1. Install backend web dependencies (in your `.venv`):
+
+```bash
+pip install -r requirements-web.txt
+python subtrans.py web
+```
+
+2. In a second terminal, start the Next.js frontend:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open <http://localhost:3000>. API keys can come from your terminal environment or be entered directly in **Models & API Keys** (stored only in your browser's `localStorage`, never written to `models.json`).
+
+### Deploy with Docker (Linux / Cloud with RapidOCR)
+
+```bash
+docker compose up --build
+```
+
+- Web UI runs on port `3000`, FastAPI backend on port `8000` with `ffmpeg` and `rapidocr-onnxruntime` pre-installed.
+- Local filesystem path linking is disabled automatically (`--no-local-paths`); users upload videos or paste URLs and can supply their own API keys in the browser.
+
 ## Usage
 
 ### One command per season/episode

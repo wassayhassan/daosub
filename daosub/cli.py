@@ -20,6 +20,7 @@ from daosub.commands.preview import cmd_preview
 from daosub.commands.run import cmd_run
 from daosub.commands.setup import cmd_setup
 from daosub.commands.translate import cmd_translate
+from daosub.commands.web import cmd_web
 from daosub.llm.errors import QuotaExhausted
 
 # The overview text shown by `python subtrans.py -h`.
@@ -43,6 +44,7 @@ Commands:
   translate translate cues with one model        -> WORK/en.<model>.srt
   bakeoff   run several models on the same slice -> WORK/bakeoff.md
   mux       attach an SRT to the video as a soft subtitle track (ffmpeg)
+  web       start the FastAPI backend server for the Next.js web UI
 
 Files in a work folder:
   samples.json   every OCR reading (time, text). The source of truth; 'clean' rebuilds cues from it.
@@ -180,6 +182,7 @@ def main(argv=None):
     p = sub.add_parser("run", help=cmd_run.__doc__)
     p.add_argument("source", help="YouTube URL, or path to a local video file")
     p.add_argument("--work-root", default="work", help="each video gets work-root/<video id or file name>/")
+    p.add_argument("--work", help="explicit working directory (overrides --work-root/<slug>)")
     p.add_argument("--model", default=os.environ.get("SUBTRANS_MODEL", "gemini"))
     p.add_argument("--models-file", default=default_models)
     p.add_argument("--max-height", type=int, default=1080)
@@ -202,6 +205,15 @@ def main(argv=None):
     p.add_argument("--no-rescue", action="store_true", help="don't re-read stretches without subtitles")
     p.add_argument("--remove", action="append", metavar="REGEX", help="extra ad text regex to strip (repeatable)")
     p.set_defaults(fn=cmd_run)
+
+    p = sub.add_parser("web", help=cmd_web.__doc__)
+    p.add_argument("--host", default="127.0.0.1", help="bind host (use 0.0.0.0 for Docker/LAN)")
+    p.add_argument("--port", type=int, default=8000, help="API port (default: 8000)")
+    p.add_argument("--work-root", default="work", help="working directory root for projects")
+    p.add_argument("--models-file", default=default_models)
+    p.add_argument("--reload", action="store_true", help="auto-reload backend on Python file changes")
+    p.add_argument("--no-local-paths", action="store_true", help="disable linking arbitrary local file paths (for hosted deployments)")
+    p.set_defaults(fn=cmd_web)
 
     # Read what the user typed, then run the chosen command. If the quota or credit runs out, stop cleanly with a
     # helpful message.
