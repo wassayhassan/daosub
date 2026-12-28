@@ -1,11 +1,15 @@
-# daosub
+# DaoSub
 
 Turn **hard-coded (burned-in) Chinese subtitles** into clean **English `.srt`** files. Built for long-running
 cultivation (xianxia / xuanhuan) series, where names, techniques and realms must stay consistent across hundreds of episodes.
 
-```
-video ─► OCR (Apple Vision) ─► clean ads ─► glossary + series brief ─► translate (Gemini) ─► .srt ─► mux into .mkv
-```
+[Install](#install) · [First episode](#first-episode) · [Configuration](#configuration) · [Architecture](./docs/ARCHITECTURE.md)
+
+| Stage | What to check |
+| --- | --- |
+| Read the frames | Preview the subtitle strip before running OCR. Check that the whole line fits. |
+| Prepare the dialogue | Review the Chinese cues and the glossary for recurring names. |
+| Translate and export | Open `en.gemini.srt` in a player or select the English track in `final.mkv`. |
 
 - **OCR runs locally** on your Mac (Apple Vision, fast and accurate for Chinese). A cross-platform fallback (RapidOCR) is available.
 - **Translation runs in the cloud** through any OpenAI-compatible API: Gemini free tier (default) or Qwen4-Max. No model download, no local server.
@@ -50,7 +54,24 @@ python subtrans.py setup
 
 ## Usage
 
-### One command per season/episode
+### First episode
+
+After setup, activate the environment and use a video with a visible subtitle at the one-minute mark. Replace `episode.mp4` with your local file.
+
+```bash
+source .venv/bin/activate
+python subtrans.py preview episode.mp4 --at 60
+```
+
+Check the crop before processing the full episode. If it includes the complete subtitle, run the following command with the default Gemini configuration.
+
+```bash
+python subtrans.py run episode.mp4
+```
+
+Look in `work/` for the episode folder. If names need review, use `--pause-glossary` on your next run to edit the terms before translation.
+
+### Reuse a glossary from an earlier season
 
 ```bash
 source .venv/bin/activate
