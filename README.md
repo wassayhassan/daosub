@@ -3,6 +3,8 @@
 Turn **hard-coded (burned-in) Chinese subtitles** into clean **English `.srt`** files. Built for long-running
 cultivation (xianxia / xuanhuan) series, where names, techniques and realms must stay consistent across hundreds of episodes.
 
+**[Open DaoSub Studio](https://trans-studio.vercel.app)** to translate subtitles in your browser without installing DaoSub.
+
 [Install](#install) · [First episode](#first-episode) · [Configuration](#configuration) · [Architecture](./docs/ARCHITECTURE.md)
 
 | Stage | What to check |
