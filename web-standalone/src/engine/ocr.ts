@@ -1,45 +1,67 @@
 /**
- * 100% Browser-native Video Frame Decoder + Chinese OCR Engine (Tesseract.js WASM)
+ * 100% Browser-native Video Frame Decoder + Parallel Chinese OCR Engine (Tesseract.js WASM Scheduler)
  * with daosub's pixel-change gating for fast full-video subtitle scanning.
  */
 import type { OcrPreviewResult, OcrSample, ProjectSettings, VideoMeta } from "@/lib/types";
 import { AbortError, stamp } from "./llm";
+import { defaultOcrWorkers } from "./store";
 
-type TesseractWorker = Awaited<ReturnType<typeof import("tesseract.js")["createWorker"]>>;
+type TesseractScheduler = ReturnType<typeof import("tesseract.js")["createScheduler"]>;
 
-let cachedWorker: { lang: string; worker: TesseractWorker } | null = null;
+let cachedPool: {
+  lang: string;
+  workers: number;
+  scheduler: TesseractScheduler;
+} | null = null;
 
-async function getOcrWorker(
+async function getOcrScheduler(
   lang: "chi_sim" | "chi_sim+chi_tra",
+  workerCount: number,
   onLog?: (line: string) => void
-): Promise<TesseractWorker> {
-  if (cachedWorker && cachedWorker.lang === lang) {
-    return cachedWorker.worker;
+): Promise<TesseractScheduler> {
+  const count = Math.max(1, Math.min(8, Math.round(workerCount || defaultOcrWorkers())));
+  if (cachedPool && cachedPool.lang === lang && cachedPool.workers === count) {
+    return cachedPool.scheduler;
   }
-  if (cachedWorker) {
+  if (cachedPool) {
     try {
-      await cachedWorker.worker.terminate();
+      await cachedPool.scheduler.terminate();
     } catch {}
-    cachedWorker = null;
+    cachedPool = null;
   }
+
   onLog?.(
-    `[${stamp()}] Loading browser Chinese OCR engine (${lang}, cached locally in IndexedDB after first load)...`
+    `[${stamp()}] Starting ${count} parallel browser OCR Web Worker${count > 1 ? "s" : ""} (${lang}, model cached in IndexedDB after first load)...`
   );
-  const { createWorker, PSM } = await import("tesseract.js");
-  const worker = await createWorker(lang, 1, {
-    logger: (m) => {
-      if (m.status === "loading language traineddata" && m.progress === 0) {
-        onLog?.(`  downloading ${lang} language model (cached automatically)...`);
-      }
-    },
-  });
-  await worker.setParameters({
-    tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
-    preserve_interword_spaces: "1",
-  });
-  cachedWorker = { lang, worker };
-  onLog?.(`[${stamp()}] Chinese OCR engine ready.`);
-  return worker;
+  const { createScheduler, createWorker, PSM } = await import("tesseract.js");
+  const scheduler = createScheduler();
+
+  let loggedDownload = false;
+  const workers = await Promise.all(
+    Array.from({ length: count }, async () => {
+      const worker = await createWorker(lang, 1, {
+        logger: (m) => {
+          if (!loggedDownload && m.status === "loading language traineddata" && m.progress === 0) {
+            loggedDownload = true;
+            onLog?.(`  downloading ${lang} language model (cached locally after first run)...`);
+          }
+        },
+      });
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        preserve_interword_spaces: "1",
+      });
+      return worker;
+    })
+  );
+
+  for (const w of workers) {
+    scheduler.addWorker(w);
+  }
+
+  cachedPool = { lang, workers: count, scheduler };
+  onLog?.(`[${stamp()}] ${count} parallel Chinese OCR worker${count > 1 ? "s" : ""} ready.`);
+  return scheduler;
 }
 
 export async function probeVideoElement(file: File, url: string): Promise<VideoMeta> {
@@ -142,7 +164,6 @@ function analyzeAndPrepareCrop(
   const img = rctx.getImageData(0, 0, cw, ch);
   const data = img.data;
 
-  // Half-res mask for fast pixel-change gating
   const mw = Math.max(1, Math.ceil(cw / 2));
   const mh = Math.max(1, Math.ceil(ch / 2));
   const mask = new Uint8Array(mw * mh);
@@ -161,7 +182,6 @@ function analyzeAndPrepareCrop(
   }
   const ratio = brightCount / mask.length;
 
-  // Preprocess for Tesseract: upscale slightly if small, turn bright subtitle pixels into crisp dark ink on white
   const scale = ch < 120 ? 2 : 1;
   ocrCanvas.width = cw * scale;
   ocrCanvas.height = ch * scale;
@@ -172,7 +192,6 @@ function analyzeAndPrepareCrop(
   const softLo = Math.max(0, textThresh - 35);
   for (let i = 0; i < data.length; i += 4) {
     const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    // Invert bright subtitle text -> black text on clean white background
     let ink: number;
     if (gray >= textThresh) {
       ink = 0;
@@ -212,7 +231,6 @@ function masksDiffer(m1: Uint8Array, m2: Uint8Array, changeThresh: number): bool
 }
 
 function cleanTesseractChinese(raw: string): string {
-  // Tesseract chi_sim often inserts spaces between Chinese characters; collapse CJK-to-CJK spaces while preserving row breaks.
   const lines = raw
     .split(/\r?\n/)
     .map((line) =>
@@ -225,12 +243,12 @@ function cleanTesseractChinese(raw: string): string {
   return lines.join(" ");
 }
 
-async function recognizeCropCanvas(
-  worker: TesseractWorker,
-  canvas: HTMLCanvasElement,
+async function recognizeSnapshot(
+  scheduler: TesseractScheduler,
+  imageDataUrl: string,
   minConf: number
 ): Promise<string> {
-  const { data } = await worker.recognize(canvas);
+  const { data } = await scheduler.addJob("recognize", imageDataUrl);
   const minPct = minConf * 100;
   const lines = data.lines || [];
   if (lines.length > 0) {
@@ -305,8 +323,13 @@ export async function runBrowserOcrPreview(
   const ocrCanvas = document.createElement("canvas");
   analyzeAndPrepareCrop(video, cropPx, opts.textThresh, rawCanvas, ocrCanvas);
 
-  const worker = await getOcrWorker(opts.lang, opts.onLog);
-  const text = await recognizeCropCanvas(worker, ocrCanvas, opts.minConf);
+  // Reuse existing pool if loaded, else spin up default parallel pool so full OCR is already warm
+  const scheduler = await getOcrScheduler(
+    opts.lang,
+    cachedPool?.workers || defaultOcrWorkers(),
+    opts.onLog
+  );
+  const text = await recognizeSnapshot(scheduler, ocrCanvas.toDataURL("image/png"), opts.minConf);
 
   return {
     text,
@@ -319,7 +342,9 @@ export async function runBrowserOcrPreview(
 }
 
 /**
- * Scan the entire video in-browser using pixel-change gating + Tesseract.js Chinese OCR.
+ * Scan the entire video in-browser using pixel-change gating + a parallel pool of
+ * Tesseract.js Web Workers (pipelined frame seeking + bounded in-flight OCR queue,
+ * matching daosub/ocr/subtitle_reader.py).
  */
 export async function runBrowserVideoOcr(
   videoUrl: string,
@@ -353,20 +378,29 @@ export async function runBrowserVideoOcr(
   const dt = 1.0 / sampleFps;
   const totalSamples = Math.max(1, Math.ceil(duration / dt));
   const forceEvery = Math.max(2, Math.round(sampleFps * 0.75));
+  const workerCount = Math.max(1, Math.min(8, settings.ocr_workers || defaultOcrWorkers()));
 
-  const worker = await getOcrWorker(settings.ocr_lang || "chi_sim", callbacks.onLog);
+  const scheduler = await getOcrScheduler(
+    settings.ocr_lang || "chi_sim",
+    workerCount,
+    callbacks.onLog
+  );
 
   callbacks.onLog(
-    `[${stamp()}] Scanning ${duration.toFixed(1)}s at ${sampleFps} fps (${totalSamples} ticks, crop ${cropPx.width}×${cropPx.height}px)...`
+    `[${stamp()}] Scanning ${duration.toFixed(1)}s at ${sampleFps} fps (${totalSamples} ticks, ${workerCount} parallel workers, crop ${cropPx.width}×${cropPx.height}px)...`
   );
 
   const rawCanvas = document.createElement("canvas");
   const ocrCanvas = document.createElement("canvas");
-  const samples: OcrSample[] = [];
+
+  // Pipelined slots: each tick points to either -1 (no subtitle) or an index in ocrPromises
+  const slots: Array<{ t: number; onset: number; cont: number; until: number; jobIdx: number }> = [];
+  const ocrPromises: Array<Promise<string>> = [];
+  const pendingQueue: Array<Promise<string>> = [];
+  const maxPending = workerCount * 3;
+
   let refMask: Uint8Array | null = null;
-  let lastText = "";
   let since = 0;
-  let ocrCalls = 0;
   const tStart = performance.now();
 
   for (let i = 0; i < totalSamples; i++) {
@@ -384,13 +418,12 @@ export async function runBrowserVideoOcr(
     );
 
     const empty = ratio < (settings.min_text_ratio ?? 0.002);
-    let text = "";
-    let cont = 0;
+    const rT = Math.round(t * 1000) / 1000;
+    const until = Math.round(Math.min(duration, t + dt) * 1000) / 1000;
 
     if (!settings.no_gate && empty) {
-      text = "";
+      slots.push({ t: rT, onset: rT, cont: 0, until, jobIdx: -1 });
       refMask = null;
-      lastText = "";
       since = 0;
     } else if (
       !settings.no_gate &&
@@ -398,34 +431,53 @@ export async function runBrowserVideoOcr(
       since < forceEvery &&
       !masksDiffer(mask, refMask, settings.change_thresh ?? 0.12)
     ) {
-      text = lastText;
-      cont = 1;
+      slots.push({ t: rT, onset: rT, cont: 1, until, jobIdx: ocrPromises.length - 1 });
       since += 1;
     } else {
-      text = await recognizeCropCanvas(worker, ocrCanvas, settings.min_conf ?? 0.35);
-      ocrCalls += 1;
-      cont = refMask !== null && !masksDiffer(mask, refMask, (settings.change_thresh ?? 0.12) * 1.5) ? 1 : 0;
+      const snapshot = ocrCanvas.toDataURL("image/png");
+      const p = recognizeSnapshot(scheduler, snapshot, settings.min_conf ?? 0.35);
+      const jobIdx = ocrPromises.length;
+      ocrPromises.push(p);
+      pendingQueue.push(p);
+      const cont =
+        refMask !== null &&
+        !masksDiffer(mask, refMask, (settings.change_thresh ?? 0.12) * 1.5)
+          ? 1
+          : 0;
+      slots.push({ t: rT, onset: rT, cont, until, jobIdx });
       refMask = mask;
-      lastText = text;
       since = 1;
+
+      // Bound memory while keeping all parallel Web Workers saturated
+      while (pendingQueue.length >= maxPending) {
+        if (callbacks.signal?.aborted) throw new AbortError();
+        await pendingQueue.shift();
+      }
     }
 
-    const rT = Math.round(t * 1000) / 1000;
-    const until = Math.round(Math.min(duration, t + dt) * 1000) / 1000;
-    samples.push([rT, text, rT, cont, until]);
-
     if (i % 10 === 0 || i === totalSamples - 1) {
-      const pct = Math.round(((i + 1) / totalSamples) * 100);
-      callbacks.onProgress(pct);
+      callbacks.onProgress(Math.round(((i + 1) / totalSamples) * 95));
     }
     if ((i + 1) % 60 === 0 || i === totalSamples - 1) {
       const elapsedSec = (performance.now() - tStart) / 1000;
       const etaMin = (((elapsedSec / (i + 1)) * (totalSamples - i - 1)) / 60).toFixed(1);
       callbacks.onLog(
-        `  [${stamp()}] ${i + 1}/${totalSamples} ticks (${Math.round(((i + 1) / totalSamples) * 100)}%) · ${ocrCalls} OCR calls · ETA ${etaMin} min`
+        `  [${stamp()}] ${i + 1}/${totalSamples} ticks (${Math.round(((i + 1) / totalSamples) * 100)}%) · ${ocrPromises.length} OCR jobs queued (${workerCount} workers) · ETA ${etaMin} min`
       );
     }
   }
 
-  return { samples, dt, ocrCalls };
+  callbacks.onLog(`  [${stamp()}] Waiting for remaining parallel OCR workers to finish...`);
+  const texts = await Promise.all(ocrPromises);
+  callbacks.onProgress(100);
+
+  const samples: OcrSample[] = slots.map((s) => [
+    s.t,
+    s.jobIdx >= 0 ? texts[s.jobIdx] || "" : "",
+    s.onset,
+    s.cont,
+    s.until,
+  ]);
+
+  return { samples, dt, ocrCalls: ocrPromises.length };
 }

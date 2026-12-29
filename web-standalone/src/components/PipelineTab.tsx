@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { SUSPECT_RE } from "@/engine/cleaning";
-import { formatDuration, getAttachedVideo, saveStoredProject } from "@/engine/store";
+import { defaultOcrWorkers, formatDuration, getAttachedVideo, saveStoredProject } from "@/engine/store";
 import type { JobState, ModelProfile, StoredProject } from "@/lib/types";
 import { JobConsole } from "./JobConsole";
 
@@ -47,6 +47,7 @@ export function PipelineTab({
   const s = project.settings;
   const [model, setModel] = useState(s.model || "gemini");
   const [ocrLang, setOcrLang] = useState<"chi_sim" | "chi_sim+chi_tra">(s.ocr_lang || "chi_sim");
+  const [ocrWorkers, setOcrWorkers] = useState(s.ocr_workers ?? defaultOcrWorkers());
   const [baseProjId, setBaseProjId] = useState(s.base_glossary_project_id || "");
   const [sampleFps, setSampleFps] = useState(s.sample_fps ?? 2.0);
   const [textThresh, setTextThresh] = useState(s.text_thresh ?? 195);
@@ -79,6 +80,7 @@ export function PipelineTab({
         ...project.settings,
         model,
         ocr_lang: ocrLang,
+        ocr_workers: ocrWorkers,
         base_glossary_project_id: baseProjId,
         sample_fps: sampleFps,
         text_thresh: textThresh,
@@ -389,7 +391,20 @@ export function PipelineTab({
 
         {showAdvanced && (
           <div className="border-t border-obsidian-800 pt-4 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  Parallel OCR Workers (1–8 Web Workers)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="8"
+                  value={ocrWorkers}
+                  onChange={(e) => setOcrWorkers(Math.max(1, Math.min(8, Number(e.target.value))))}
+                  className="w-full rounded-lg border border-obsidian-700 bg-obsidian-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                />
+              </div>
               <div>
                 <label className="block text-xs text-zinc-400 mb-1">
                   Sample FPS (2.0 recommended for browser speed)

@@ -34,6 +34,7 @@ export interface ProjectSettings {
   title: string;
   model: string;
   ocr_lang: "chi_sim" | "chi_sim+chi_tra";
+  ocr_workers: number;
   crop_x: [number, number];
   crop_y: [number, number];
   min_conf: number;

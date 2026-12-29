@@ -30,11 +30,18 @@ export function detachVideoFile(projectId: string) {
   }
 }
 
+export function defaultOcrWorkers(): number {
+  if (typeof navigator === "undefined") return 2;
+  const cores = navigator.hardwareConcurrency || 4;
+  return Math.min(4, Math.max(2, Math.floor(cores / 2)));
+}
+
 export function defaultProjectSettings(title: string): ProjectSettings {
   return {
     title,
     model: "gemini",
     ocr_lang: "chi_sim",
+    ocr_workers: defaultOcrWorkers(),
     crop_x: [0.0, 1.0],
     crop_y: [0.78, 1.0],
     min_conf: 0.35,
