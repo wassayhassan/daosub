@@ -10,3 +10,6 @@ work/
 web/node_modules/
 web/.next/
 web/out/
+web-standalone/node_modules/
+web-standalone/.next/
+web-standalone/out/
